@@ -3,27 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Garage Roomba - Sign In</title>
+<title>Garage Roomba - Sign in</title>
 <style>
-  :root { color-scheme: light dark; --bg:#0f172a; --card:#1e293b; --fg:#f8fafc; --muted:#94a3b8; --accent:#22c55e; --err:#ef4444; --border:#334155; }
-  @media (prefers-color-scheme: light) { :root { --bg:#f1f5f9; --card:#ffffff; --fg:#0f172a; --muted:#64748b; --border:#cbd5e1; } }
+  :root { color-scheme: light; --bg:#ffffff; --fg:#111827; --text:#374151; --muted:#6b7280; --border:#e5e7eb; --err:#b91c1c; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--fg); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px; }
-  .card { width:100%; max-width:360px; background:var(--card); border:1px solid var(--border); border-radius:16px; padding:28px; box-shadow:0 10px 25px rgba(0,0,0,.15); }
-  h1 { margin:0 0 6px; font-size:22px; }
-  p { margin:0 0 20px; color:var(--muted); font-size:14px; }
-  input { width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--fg); font-size:16px; margin-bottom:14px; }
-  button { width:100%; padding:12px; border:none; border-radius:10px; background:var(--accent); color:#052e16; font-weight:700; font-size:16px; cursor:pointer; }
-  .err { color:var(--err); font-size:14px; margin-bottom:12px; display:none; }
+  body {
+    margin:0; min-height:100vh; padding:16px;
+    font-family:-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    background:var(--bg); color:var(--text);
+    display:flex; align-items:center; justify-content:center;
+    -webkit-font-smoothing:antialiased;
+  }
+  .card { width:100%; max-width:340px; background:#fff; border:1px solid var(--border); border-radius:6px; padding:24px; }
+  h1 { margin:0 0 4px; font-size:18px; font-weight:500; color:var(--fg); letter-spacing:-0.01em; }
+  p { margin:0 0 18px; color:var(--muted); font-size:13px; }
+  input { width:100%; padding:8px 10px; border-radius:4px; border:1px solid #d1d5db; background:#fff; color:var(--fg); font:inherit; font-size:14px; margin-bottom:12px; }
+  input:focus { outline:none; border-color:#6b7280; box-shadow:0 0 0 2px #f3f4f6; }
+  button { width:100%; padding:9px; border:1px solid var(--fg); border-radius:4px; background:var(--fg); color:#fff; font:inherit; font-weight:500; font-size:14px; cursor:pointer; }
+  .err { color:var(--err); font-size:13px; margin-bottom:10px; display:none; }
 </style>
 </head>
 <body>
   <form class="card" method="POST" action="/login">
     <h1>Garage Roomba</h1>
-    <p>Enter password to view and control the garage sensor.</p>
+    <p>Enter the password to view and control the garage sensor.</p>
     <div id="err" class="err">Incorrect password. Please try again.</div>
     <input type="password" name="password" placeholder="Password" autocomplete="current-password" required autofocus>
-    <button type="submit">Sign In</button>
+    <button type="submit">Sign in</button>
   </form>
   <script>
     if (new URLSearchParams(location.search).get("err") === "1") {

@@ -6,91 +6,101 @@
 <title>Garage Roomba</title>
 <style>
   :root {
-    color-scheme: light dark;
-    --bg:#0f172a; --card:#1e293b; --fg:#f8fafc; --muted:#94a3b8; --border:#334155;
-    --green:#22c55e; --green-bg:rgba(34,197,94,.16);
-    --blue:#3b82f6; --blue-bg:rgba(59,130,246,.16);
-    --amber:#f59e0b; --amber-bg:rgba(245,158,11,.16);
-    --red:#ef4444; --red-bg:rgba(239,68,68,.16);
-  }
-  @media (prefers-color-scheme: light) {
-    :root { --bg:#f1f5f9; --card:#ffffff; --fg:#0f172a; --muted:#64748b; --border:#cbd5e1; }
+    color-scheme: light;
+    --bg:#ffffff; --panel:#ffffff; --soft:#f9fafb;
+    --fg:#111827; --text:#374151; --muted:#6b7280;
+    --border:#e5e7eb; --border-soft:#f3f4f6;
+    --red:#b91c1c; --green:#15803d;
   }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:16px; }
-  .wrap { max-width:680px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
-  header { display:flex; justify-content:space-between; align-items:center; }
-  header h1 { margin:0; font-size:22px; }
-  .logout { background:none; border:1px solid var(--border); color:var(--muted); padding:6px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px; }
-  .status-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
-  .badge { font-size:18px; font-weight:700; padding:8px 14px; border-radius:999px; display:inline-block; }
-  .b-car { background:var(--blue-bg); color:var(--blue); }
-  .b-empty { background:var(--green-bg); color:var(--green); }
-  .b-offline { background:var(--red-bg); color:var(--red); }
-  .b-unknown { background:var(--amber-bg); color:var(--amber); }
-  .dist { font-size:28px; font-weight:800; letter-spacing:-0.5px; }
-  .dist small { font-size:15px; font-weight:500; color:var(--muted); margin-left:6px; }
-  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px; font-size:14px; }
-  .kv { background:var(--bg); border-radius:10px; padding:10px 12px; }
-  .kv .k { color:var(--muted); font-size:12px; margin-bottom:2px; }
-  .kv .v { font-weight:600; word-break:break-word; }
-  .countdown { margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--amber-bg); color:var(--amber); font-weight:600; font-size:14px; display:none; }
-  .controls { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  html, body { background:var(--bg); }
+  body {
+    margin:0; padding:24px 16px 40px;
+    font-family:-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    font-weight:400; color:var(--text); font-size:14px; line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:640px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:0 2px 4px; }
+  header h1 { margin:0; font-size:18px; font-weight:500; color:var(--fg); letter-spacing:-0.01em; }
+  .logout { background:none; border:1px solid var(--border); color:var(--muted); padding:5px 10px; border-radius:4px; cursor:pointer; font:inherit; font-size:13px; }
+  .logout:hover { color:var(--fg); border-color:#d1d5db; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:6px; padding:18px 20px; }
+
+  .status-top { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:10px; }
+  .status { display:inline-flex; align-items:center; gap:8px; font-size:16px; font-weight:500; color:var(--fg); }
+  .dot { width:8px; height:8px; border-radius:50%; background:#9ca3af; display:inline-block; }
+  .dot.on { background:var(--green); }
+  .dot.off { background:#9ca3af; }
+  .dot.err { background:var(--red); }
+  .dist { font-size:28px; font-weight:400; color:var(--fg); letter-spacing:-0.01em; font-variant-numeric:tabular-nums; }
+  .dist small { font-size:14px; font-weight:400; color:var(--muted); margin-left:3px; }
+
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 20px; margin-top:18px; padding-top:16px; border-top:1px solid var(--border-soft); }
+  @media (max-width:480px) { .grid { grid-template-columns:1fr; gap:10px; } }
+  .kv .k { color:var(--muted); font-size:12px; margin-bottom:1px; }
+  .kv .v { color:var(--fg); font-weight:400; word-break:break-word; font-variant-numeric:tabular-nums; }
+  .countdown { margin-top:12px; font-size:13px; color:var(--muted); display:none; }
+
+  .controls { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   @media (max-width:480px) { .controls { grid-template-columns:1fr; } }
-  .btn-big { border:none; border-radius:14px; padding:18px 16px; font-size:17px; font-weight:800; cursor:pointer; transition:opacity .15s; }
-  .btn-big:disabled { opacity:.5; cursor:wait; }
-  .btn-on { background:var(--green); color:#052e16; }
-  .btn-off { background:var(--red); color:#fff; }
-  .btn-clean { background:var(--blue); color:#fff; }
-  .toast { font-size:13px; color:var(--muted); margin-top:8px; min-height:18px; }
-  h2 { margin:0 0 12px; font-size:16px; }
-  form.settings { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .btn { border-radius:4px; padding:11px 16px; font:inherit; font-size:15px; font-weight:500; cursor:pointer; transition:background .15s, border-color .15s; }
+  .btn:disabled { opacity:.5; cursor:wait; }
+  .btn-primary { background:var(--fg); border:1px solid var(--fg); color:#fff; }
+  .btn-primary:hover { background:#1f2937; }
+  .btn-secondary { background:#fff; border:1px solid #d1d5db; color:var(--fg); }
+  .btn-secondary:hover { border-color:#9ca3af; }
+  .btn-off { background:#fff; border:1px solid #d1d5db; color:var(--muted); }
+  .toast { font-size:13px; color:var(--muted); margin-top:10px; min-height:18px; }
+
+  h2 { margin:0 0 14px; font-size:15px; font-weight:500; color:var(--fg); }
+  form.settings { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
   @media (max-width:480px) { form.settings { grid-template-columns:1fr; } }
-  .field { display:flex; flex-direction:column; gap:4px; }
+  .field { display:flex; flex-direction:column; gap:5px; }
   .field.full { grid-column:1 / -1; }
   label { font-size:12px; color:var(--muted); }
   input[type=number], input[type=time], input[type=url], select {
-    padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--fg); font-size:15px; width:100%;
+    padding:8px 10px; border-radius:4px; border:1px solid #d1d5db; background:#fff; color:var(--fg);
+    font:inherit; font-size:14px; width:100%; font-variant-numeric:tabular-nums;
   }
+  input:focus, select:focus { outline:none; border-color:#6b7280; box-shadow:0 0 0 2px #f3f4f6; }
   .check { flex-direction:row; align-items:center; gap:8px; }
-  .check input { width:18px; height:18px; }
-  .btn-save { grid-column:1 / -1; padding:12px; border:none; border-radius:10px; background:var(--fg); color:var(--bg); font-weight:700; font-size:15px; cursor:pointer; }
-  .events { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto; }
-  .events li { background:var(--bg); border-radius:10px; padding:9px 12px; font-size:13px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
-  .events .et { color:var(--muted); font-size:12px; white-space:nowrap; }
-  .ev-trigger { border-left:3px solid var(--green); }
-  .ev-dry_run { border-left:3px solid var(--amber); }
-  .ev-error { border-left:3px solid var(--red); }
-  .ev-state { border-left:3px solid var(--blue); }
-  .ev-config { border-left:3px solid var(--muted); }
+  .check input { width:15px; height:15px; accent-color:#111827; }
+  .btn-save { grid-column:1 / -1; justify-self:start; padding:8px 16px; border-radius:4px; border:1px solid var(--fg); background:var(--fg); color:#fff; font:inherit; font-size:14px; font-weight:500; cursor:pointer; }
+
+  .events { list-style:none; margin:0; padding:0; max-height:360px; overflow-y:auto; }
+  .events li { padding:8px 0; font-size:13px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; border-bottom:1px solid var(--border-soft); }
+  .events li:last-child { border-bottom:none; }
+  .events .et { color:var(--muted); font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+  .ev-error span:first-child { color:var(--red); }
+  .ev-dry_run span:first-child { color:var(--muted); }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>Garage Roomba</h1>
-    <form method="POST" action="/logout"><button class="logout" type="submit">Sign Out</button></form>
+    <form method="POST" action="/logout"><button class="logout" type="submit">Sign out</button></form>
   </header>
 
   <section class="card">
     <div class="status-top">
-      <span id="bayBadge" class="badge b-unknown">Loading...</span>
+      <span class="status"><span id="bayDot" class="dot"></span><span id="bayText">Loading...</span></span>
       <div id="distText" class="dist">--</div>
     </div>
     <div id="countdown" class="countdown"></div>
     <div class="grid">
-      <div class="kv"><div class="k">Wi-Fi Network</div><div id="wifi" class="v">--</div></div>
-      <div class="kv"><div class="k">Last Reading (ET)</div><div id="lastReading" class="v">--</div></div>
-      <div class="kv"><div class="k">Last Clean (ET)</div><div id="lastClean" class="v">Never</div></div>
-      <div class="kv"><div class="k">Auto Schedule</div><div id="sched" class="v">--</div></div>
+      <div class="kv"><div class="k">Wi-Fi network</div><div id="wifi" class="v">--</div></div>
+      <div class="kv"><div class="k">Last reading (ET)</div><div id="lastReading" class="v">--</div></div>
+      <div class="kv"><div class="k">Last clean (ET)</div><div id="lastClean" class="v">Never</div></div>
+      <div class="kv"><div class="k">Auto schedule</div><div id="sched" class="v">--</div></div>
     </div>
   </section>
 
   <section class="card">
     <div class="controls">
-      <button id="btnToggle" class="btn-big btn-on" type="button">Auto Clean: ON</button>
-      <button id="btnClean" class="btn-big btn-clean" type="button">Clean Now</button>
+      <button id="btnToggle" class="btn btn-secondary" type="button">Auto clean: On</button>
+      <button id="btnClean" class="btn btn-primary" type="button">Clean now</button>
     </div>
     <div id="toast" class="toast"></div>
   </section>
@@ -99,42 +109,42 @@
     <h2>Settings</h2>
     <form id="cfgForm" class="settings">
       <div class="field">
-        <label for="threshold_cm">Car Threshold (cm)</label>
-        <input id="threshold_cm" type="number" min="10" max="600" step="1" required>
+        <label for="threshold_in">Car threshold (inches)</label>
+        <input id="threshold_in" type="number" min="4" max="236" step="0.1" required>
       </div>
       <div class="field">
-        <label for="hysteresis_minutes">Empty Delay (minutes)</label>
+        <label for="hysteresis_minutes">Empty delay (minutes)</label>
         <input id="hysteresis_minutes" type="number" min="0" max="180" step="1" required>
       </div>
       <div class="field">
-        <label for="window_start">Window Start (ET)</label>
+        <label for="window_start">Window start (ET)</label>
         <input id="window_start" type="time" required>
       </div>
       <div class="field">
-        <label for="window_end">Window End (ET)</label>
+        <label for="window_end">Window end (ET)</label>
         <input id="window_end" type="time" required>
       </div>
       <div class="field full check">
         <input id="once_per_day" type="checkbox">
-        <label for="once_per_day" style="font-size:14px;color:var(--fg);">At most once per day (automatic)</label>
+        <label for="once_per_day" style="font-size:14px;color:var(--text);">At most once per day (automatic)</label>
       </div>
       <div class="field full">
-        <label for="alexa_webhook_url">Alexa Webhook URL (blank = dry run)</label>
+        <label for="alexa_webhook_url">Alexa webhook URL (blank = dry run)</label>
         <input id="alexa_webhook_url" type="url" placeholder="https://api-v2.voicemonkey.io/trigger?...">
       </div>
       <div class="field">
-        <label for="alexa_webhook_method">Webhook Method</label>
+        <label for="alexa_webhook_method">Webhook method</label>
         <select id="alexa_webhook_method">
           <option value="GET">GET</option>
           <option value="POST">POST</option>
         </select>
       </div>
-      <button class="btn-save" type="submit">Save Settings</button>
+      <button class="btn-save" type="submit">Save settings</button>
     </form>
   </section>
 
   <section class="card">
-    <h2>Recent Events</h2>
+    <h2>Recent events</h2>
     <ul id="events" class="events"></ul>
   </section>
 </div>
@@ -142,12 +152,15 @@
 <script>
 let state = null;
 let formDirty = false;
+let thresholdCm = null;
 
-function cmToFtIn(cm) {
-  const totalIn = cm / 2.54;
-  const ft = Math.floor(totalIn / 12);
-  const inch = Math.round(totalIn % 12);
-  return ft + "' " + inch + '"';
+function cmToIn(cm) { return cm / 2.54; }
+
+function fmtIn(cm) { return cmToIn(cm).toFixed(1) + " in"; }
+
+// Event messages are stored in cm; show them in inches.
+function eventInches(msg) {
+  return msg.replace(/(\d+(?:\.\d+)?)\s*cm\b/g, (_, n) => cmToIn(parseFloat(n)).toFixed(1) + " in");
 }
 
 function fmtDur(sec) {
@@ -162,24 +175,25 @@ function showToast(msg) {
 
 function render(d) {
   state = d;
-  const badge = document.getElementById("bayBadge");
+  const dot = document.getElementById("bayDot");
+  const text = document.getElementById("bayText");
   if (d.sensor_offline) {
-    badge.textContent = "Sensor Offline";
-    badge.className = "badge b-offline";
+    text.textContent = "Sensor offline";
+    dot.className = "dot err";
   } else if (d.bay_state === "car_present") {
-    badge.textContent = "Car Present";
-    badge.className = "badge b-car";
+    text.textContent = "Car present";
+    dot.className = "dot on";
   } else if (d.bay_state === "bay_empty") {
-    badge.textContent = "Bay Empty";
-    badge.className = "badge b-empty";
+    text.textContent = "Bay empty";
+    dot.className = "dot off";
   } else {
-    badge.textContent = "Waiting for Sensor";
-    badge.className = "badge b-unknown";
+    text.textContent = "Waiting for sensor";
+    dot.className = "dot";
   }
 
   const distEl = document.getElementById("distText");
   if (d.last_distance_cm !== null && d.last_distance_cm !== undefined) {
-    distEl.innerHTML = d.last_distance_cm.toFixed(1) + ' cm <small>(' + cmToFtIn(d.last_distance_cm) + ')</small>';
+    distEl.innerHTML = cmToIn(d.last_distance_cm).toFixed(1) + '<small>in</small>';
   } else {
     distEl.textContent = "--";
   }
@@ -187,7 +201,7 @@ function render(d) {
   const cd = document.getElementById("countdown");
   if (!d.sensor_offline && d.hysteresis_remaining_s > 0) {
     cd.style.display = "block";
-    cd.textContent = "Car left. Auto-clean ready in " + fmtDur(d.hysteresis_remaining_s) + (d.in_window ? "" : " (waiting for time window)");
+    cd.textContent = "Car left. Auto clean ready in " + fmtDur(d.hysteresis_remaining_s) + (d.in_window ? "" : " (waiting for time window)");
   } else {
     cd.style.display = "none";
   }
@@ -195,19 +209,20 @@ function render(d) {
   document.getElementById("wifi").textContent = d.wifi_ssid ? (d.wifi_ssid + " (" + d.rssi + " dBm)") : "--";
   document.getElementById("lastReading").textContent = d.last_reading_at_et || "Never";
   document.getElementById("lastClean").textContent = d.last_clean_at_et || "Never";
-  document.getElementById("sched").textContent = d.config.window_start + " - " + d.config.window_end + " ET" + (d.already_triggered_today ? " (done today)" : "");
+  document.getElementById("sched").textContent = d.config.window_start + " to " + d.config.window_end + " ET" + (d.already_triggered_today ? " (done today)" : "");
 
   const btnT = document.getElementById("btnToggle");
   if (d.config.enabled) {
-    btnT.textContent = "Auto Clean: ON";
-    btnT.className = "btn-big btn-on";
+    btnT.textContent = "Auto clean: On";
+    btnT.className = "btn btn-secondary";
   } else {
-    btnT.textContent = "Auto Clean: OFF";
-    btnT.className = "btn-big btn-off";
+    btnT.textContent = "Auto clean: Off";
+    btnT.className = "btn btn-off";
   }
 
   if (!formDirty) {
-    document.getElementById("threshold_cm").value = d.config.threshold_cm;
+    thresholdCm = d.config.threshold_cm;
+    document.getElementById("threshold_in").value = cmToIn(d.config.threshold_cm).toFixed(1);
     document.getElementById("hysteresis_minutes").value = d.config.hysteresis_minutes;
     document.getElementById("window_start").value = d.config.window_start;
     document.getElementById("window_end").value = d.config.window_end;
@@ -227,7 +242,7 @@ function render(d) {
       const li = document.createElement("li");
       li.className = "ev-" + ev.kind;
       const msg = document.createElement("span");
-      msg.textContent = ev.message;
+      msg.textContent = eventInches(ev.message);
       const ts = document.createElement("span");
       ts.className = "et";
       ts.textContent = ev.time_et;
@@ -256,7 +271,7 @@ document.getElementById("btnToggle").addEventListener("click", async () => {
   });
   if (r.ok) {
     render(await r.json());
-    showToast("Master switch turned " + (next ? "ON" : "OFF") + ".");
+    showToast("Auto clean turned " + (next ? "on" : "off") + ".");
   }
 });
 
@@ -269,7 +284,7 @@ document.getElementById("btnClean").addEventListener("click", async () => {
     const data = await r.json();
     if (data.snapshot) render(data.snapshot);
     if (data.ok) {
-      showToast(data.dry_run ? "Dry run logged (no Alexa webhook URL set)." : "Roomba clean triggered!");
+      showToast(data.dry_run ? "Dry run logged (no Alexa webhook URL set)." : "Roomba clean triggered.");
     } else {
       showToast("Trigger failed: " + (data.error || "unknown error"));
     }
@@ -282,8 +297,13 @@ const cfgForm = document.getElementById("cfgForm");
 cfgForm.addEventListener("input", () => { formDirty = true; });
 cfgForm.addEventListener("submit", async (e) => {
   e.preventDefault();
+  const inches = parseFloat(document.getElementById("threshold_in").value);
+  // If the displayed inches still match the stored cm value, keep the exact stored cm.
+  let cm = inches * 2.54;
+  if (thresholdCm !== null && cmToIn(thresholdCm).toFixed(1) === inches.toFixed(1)) cm = thresholdCm;
+  cm = Math.round(cm * 100) / 100;
   const body = {
-    threshold_cm: parseFloat(document.getElementById("threshold_cm").value),
+    threshold_cm: cm,
     hysteresis_minutes: parseInt(document.getElementById("hysteresis_minutes").value, 10),
     window_start: document.getElementById("window_start").value,
     window_end: document.getElementById("window_end").value,
@@ -302,7 +322,9 @@ cfgForm.addEventListener("submit", async (e) => {
     render(data);
     showToast("Settings saved.");
   } else {
-    showToast("Error: " + (data.error || "failed to save"));
+    let err = data.error || "failed to save";
+    if (/threshold_cm/.test(err)) err = "threshold must be between 4 and 236 inches";
+    showToast("Error: " + err);
   }
 });
 
