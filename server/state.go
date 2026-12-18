@@ -7,17 +7,18 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
 const (
-	MaxEvents          = 50
-	OfflineThreshold   = 5 * time.Minute
-	BayUnknown         = "unknown"
-	BayCarPresent      = "car_present"
-	BayEmpty           = "bay_empty"
+	MaxEvents        = 50
+	OfflineThreshold = 5 * time.Minute
+	BayUnknown       = "unknown"
+	BayCarPresent    = "car_present"
+	BayEmpty         = "bay_empty"
 )
 
 type Config struct {
@@ -29,6 +30,9 @@ type Config struct {
 	OncePerDay         bool    `json:"once_per_day"`
 	AlexaWebhookURL    string  `json:"alexa_webhook_url"`
 	AlexaWebhookMethod string  `json:"alexa_webhook_method"`
+	// Weekdays auto clean may run, 0 = Sunday .. 6 = Saturday (Go time.Weekday).
+	// nil means not set and is treated as every day; an empty list means no days.
+	AllowedDays []int `json:"allowed_days"`
 }
 
 type Event struct {
@@ -50,6 +54,7 @@ type PersistedState struct {
 	UptimeS                int64      `json:"uptime_s"`
 	LastCleanAt            *time.Time `json:"last_clean_at,omitempty"`
 	LastAutoTriggerDate    string     `json:"last_auto_trigger_date,omitempty"`
+	LastDaySkipLogDate     string     `json:"last_day_skip_log_date,omitempty"`
 	Events                 []Event    `json:"events"`
 }
 
@@ -62,24 +67,57 @@ type ReadingInput struct {
 }
 
 type ReadingResult struct {
-	BayState            string   `json:"bay_state"`
-	Triggered           bool     `json:"triggered"`
-	DryRun              bool     `json:"dry_run"`
-	Enabled             bool     `json:"enabled"`
-	ThresholdCm         float64  `json:"threshold_cm"`
-	HysteresisRemaining int      `json:"hysteresis_remaining_s"`
-	TriggerError        string   `json:"trigger_error,omitempty"`
+	BayState            string  `json:"bay_state"`
+	Triggered           bool    `json:"triggered"`
+	DryRun              bool    `json:"dry_run"`
+	Enabled             bool    `json:"enabled"`
+	ThresholdCm         float64 `json:"threshold_cm"`
+	HysteresisRemaining int     `json:"hysteresis_remaining_s"`
+	TriggerError        string  `json:"trigger_error,omitempty"`
 }
 
 type TriggerFunc func(method, url string) error
 
 type Store struct {
-	mu          sync.Mutex
-	path        string
-	loc         *time.Location
-	nowFn       func() time.Time
-	triggerFn   TriggerFunc
-	state       PersistedState
+	mu        sync.Mutex
+	path      string
+	loc       *time.Location
+	nowFn     func() time.Time
+	triggerFn TriggerFunc
+	state     PersistedState
+}
+
+func allDays() []int { return []int{0, 1, 2, 3, 4, 5, 6} }
+
+func dayAllowed(days []int, wd time.Weekday) bool {
+	if days == nil {
+		return true
+	}
+	for _, d := range days {
+		if d == int(wd) {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeDays(days []int) ([]int, error) {
+	if days == nil {
+		return allDays(), nil
+	}
+	seen := map[int]bool{}
+	out := []int{}
+	for _, d := range days {
+		if d < 0 || d > 6 {
+			return nil, fmt.Errorf("allowed_days values must be 0 (Sunday) through 6 (Saturday)")
+		}
+		if !seen[d] {
+			seen[d] = true
+			out = append(out, d)
+		}
+	}
+	sort.Ints(out)
+	return out, nil
 }
 
 func DefaultConfig(webhookURL, webhookMethod string) Config {
@@ -94,6 +132,7 @@ func DefaultConfig(webhookURL, webhookMethod string) Config {
 		WindowStart:        "09:00",
 		WindowEnd:          "18:00",
 		OncePerDay:         true,
+		AllowedDays:        allDays(),
 		AlexaWebhookURL:    strings.TrimSpace(webhookURL),
 		AlexaWebhookMethod: m,
 	}
@@ -175,6 +214,9 @@ func (s *Store) load() error {
 	}
 	if loaded.Config.AlexaWebhookMethod == "" {
 		loaded.Config.AlexaWebhookMethod = http.MethodGet
+	}
+	if loaded.Config.AllowedDays == nil {
+		loaded.Config.AllowedDays = allDays()
 	}
 	// If env supplied a webhook URL and saved config is blank, seed it.
 	if loaded.Config.AlexaWebhookURL == "" && s.state.Config.AlexaWebhookURL != "" {
@@ -332,7 +374,13 @@ func (s *Store) ProcessReading(in ReadingInput) (ReadingResult, error) {
 			alreadyToday := s.state.Config.OncePerDay && s.state.LastAutoTriggerDate == todayET
 			inWin := inTimeWindow(nowET, s.state.Config.WindowStart, s.state.Config.WindowEnd)
 
-			if elapsed >= needed && inWin && !alreadyToday {
+			dayOK := dayAllowed(s.state.Config.AllowedDays, nowET.Weekday())
+
+			if elapsed >= needed && inWin && !alreadyToday && !dayOK && s.state.LastDaySkipLogDate != todayET {
+				s.state.LastDaySkipLogDate = todayET
+				s.addEventLocked(now, "state", fmt.Sprintf("Auto clean skipped: %s is not an enabled day", nowET.Weekday()))
+			}
+			if elapsed >= needed && inWin && !alreadyToday && dayOK {
 				s.state.HadCarSinceLastTrigger = false
 				s.state.LastAutoTriggerDate = todayET
 				t := now
@@ -405,6 +453,11 @@ func (s *Store) UpdateConfig(next Config) error {
 	}
 	next.AlexaWebhookMethod = method
 	next.AlexaWebhookURL = strings.TrimSpace(next.AlexaWebhookURL)
+	days, err := normalizeDays(next.AllowedDays)
+	if err != nil {
+		return err
+	}
+	next.AllowedDays = days
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -426,6 +479,8 @@ type StatusSnapshot struct {
 	HysteresisRemainingS   int        `json:"hysteresis_remaining_s"`
 	InWindow               bool       `json:"in_window"`
 	AlreadyTriggeredToday  bool       `json:"already_triggered_today"`
+	TodayAllowed           bool       `json:"today_allowed"`
+	SkipReason             string     `json:"skip_reason,omitempty"`
 	LastReadingAtET        string     `json:"last_reading_at_et"`
 	LastReadingAgeS        int        `json:"last_reading_age_s"`
 	LastDistanceCm         *float64   `json:"last_distance_cm"`
@@ -482,6 +537,10 @@ func (s *Store) Snapshot() StatusSnapshot {
 	}
 
 	todayET := nowET.Format("2006-01-02")
+	skipReason := ""
+	if !dayAllowed(s.state.Config.AllowedDays, nowET.Weekday()) {
+		skipReason = nowET.Weekday().String() + " is not an enabled day for auto clean"
+	}
 	return StatusSnapshot{
 		Config:                 s.state.Config,
 		BayState:               s.state.BayState,
@@ -491,6 +550,8 @@ func (s *Store) Snapshot() StatusSnapshot {
 		HysteresisRemainingS:   s.hysteresisRemainingLocked(now),
 		InWindow:               inTimeWindow(nowET, s.state.Config.WindowStart, s.state.Config.WindowEnd),
 		AlreadyTriggeredToday:  s.state.Config.OncePerDay && s.state.LastAutoTriggerDate == todayET,
+		TodayAllowed:           dayAllowed(s.state.Config.AllowedDays, nowET.Weekday()),
+		SkipReason:             skipReason,
 		LastReadingAtET:        lastReadingET,
 		LastReadingAgeS:        lastAge,
 		LastDistanceCm:         s.state.LastDistanceCm,

@@ -66,6 +66,11 @@
   input:focus, select:focus { outline:none; border-color:#6b7280; box-shadow:0 0 0 2px #f3f4f6; }
   .check { flex-direction:row; align-items:center; gap:8px; }
   .check input { width:15px; height:15px; accent-color:#111827; }
+  .days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:6px; }
+  .day { padding:7px 0; border-radius:4px; border:1px solid #d1d5db; background:#fff; color:var(--text); font:inherit; font-size:13px; font-weight:400; cursor:pointer; }
+  .day:hover { border-color:#9ca3af; }
+  .day[aria-pressed="true"] { background:#111827; border-color:#111827; color:#fff; }
+  .days-note { font-size:12px; color:var(--muted); min-height:16px; }
   .btn-save { grid-column:1 / -1; justify-self:start; padding:8px 16px; border-radius:4px; border:1px solid var(--fg); background:var(--fg); color:#fff; font:inherit; font-size:14px; font-weight:500; cursor:pointer; }
 
   .events { list-style:none; margin:0; padding:0; max-height:360px; overflow-y:auto; }
@@ -124,6 +129,19 @@
         <label for="window_end">Window end (ET)</label>
         <input id="window_end" type="time" required>
       </div>
+      <div class="field full">
+        <label>Auto clean days</label>
+        <div class="days" id="days" role="group" aria-label="Days auto clean may run">
+          <button type="button" class="day" data-day="0" aria-pressed="true">Sun</button>
+          <button type="button" class="day" data-day="1" aria-pressed="true">Mon</button>
+          <button type="button" class="day" data-day="2" aria-pressed="true">Tue</button>
+          <button type="button" class="day" data-day="3" aria-pressed="true">Wed</button>
+          <button type="button" class="day" data-day="4" aria-pressed="true">Thu</button>
+          <button type="button" class="day" data-day="5" aria-pressed="true">Fri</button>
+          <button type="button" class="day" data-day="6" aria-pressed="true">Sat</button>
+        </div>
+        <div class="days-note" id="daysNote"></div>
+      </div>
       <div class="field full check">
         <input id="once_per_day" type="checkbox">
         <label for="once_per_day" style="font-size:14px;color:var(--text);">At most once per day (automatic)</label>
@@ -153,6 +171,28 @@
 let state = null;
 let formDirty = false;
 let thresholdCm = null;
+let allowedDays = [0, 1, 2, 3, 4, 5, 6];
+const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function renderDays() {
+  for (const b of document.querySelectorAll("#days .day")) {
+    const on = allowedDays.includes(parseInt(b.dataset.day, 10));
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  const note = document.getElementById("daysNote");
+  if (allowedDays.length === 0) note.textContent = "No days selected. Auto clean will not run.";
+  else if (allowedDays.length === 7) note.textContent = "Every day";
+  else note.textContent = allowedDays.map(d => dayNames[d]).join(", ");
+}
+
+for (const b of document.querySelectorAll("#days .day")) {
+  b.addEventListener("click", () => {
+    const d = parseInt(b.dataset.day, 10);
+    allowedDays = allowedDays.includes(d) ? allowedDays.filter(x => x !== d) : allowedDays.concat([d]).sort((x, y) => x - y);
+    formDirty = true;
+    renderDays();
+  });
+}
 
 function cmToIn(cm) { return cm / 2.54; }
 
@@ -209,7 +249,7 @@ function render(d) {
   document.getElementById("wifi").textContent = d.wifi_ssid ? (d.wifi_ssid + " (" + d.rssi + " dBm)") : "--";
   document.getElementById("lastReading").textContent = d.last_reading_at_et || "Never";
   document.getElementById("lastClean").textContent = d.last_clean_at_et || "Never";
-  document.getElementById("sched").textContent = d.config.window_start + " to " + d.config.window_end + " ET" + (d.already_triggered_today ? " (done today)" : "");
+  document.getElementById("sched").textContent = d.config.window_start + " to " + d.config.window_end + " ET" +(d.already_triggered_today ? " (done today)" : "") + (d.skip_reason ? " (" + d.skip_reason + ")" : "");
 
   const btnT = document.getElementById("btnToggle");
   if (d.config.enabled) {
@@ -227,6 +267,8 @@ function render(d) {
     document.getElementById("window_start").value = d.config.window_start;
     document.getElementById("window_end").value = d.config.window_end;
     document.getElementById("once_per_day").checked = d.config.once_per_day;
+    allowedDays = Array.isArray(d.config.allowed_days) ? d.config.allowed_days.slice() : [0, 1, 2, 3, 4, 5, 6];
+    renderDays();
     document.getElementById("alexa_webhook_url").value = d.config.alexa_webhook_url || "";
     document.getElementById("alexa_webhook_method").value = d.config.alexa_webhook_method || "GET";
   }
@@ -308,6 +350,7 @@ cfgForm.addEventListener("submit", async (e) => {
     window_start: document.getElementById("window_start").value,
     window_end: document.getElementById("window_end").value,
     once_per_day: document.getElementById("once_per_day").checked,
+    allowed_days: allowedDays,
     alexa_webhook_url: document.getElementById("alexa_webhook_url").value.trim(),
     alexa_webhook_method: document.getElementById("alexa_webhook_method").value
   };
