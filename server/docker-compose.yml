@@ -1,0 +1,21 @@
+services:
+  garage-roomba:
+    build: .
+    container_name: garage-roomba
+    ports:
+      - "127.0.0.1:8085:8085"
+    env_file:
+      - .env
+    volumes:
+      - garage_roomba_data:/data
+    mem_limit: 64m
+    restart: unless-stopped
+    networks:
+      - edge
+
+volumes:
+  garage_roomba_data:
+
+networks:
+  edge:
+    external: true

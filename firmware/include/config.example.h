@@ -52,5 +52,20 @@
 // Front button, active low.
 #define CFG_BUTTON_PIN 41
 
-// This sketch does not join Wi-Fi. Those settings come later, after the
-// distances on the desk look right.
+// Wi-Fi. Leave both SSIDs empty to stay in USB bench-test mode.
+// Slot 1 is home Wi-Fi (practice). Slot 2 is parents' Wi-Fi (final install).
+// Either or both can be filled in; WiFiMulti joins whichever one is in range
+// and reconnects on its own if the connection drops.
+#define CFG_WIFI_1_SSID ""
+#define CFG_WIFI_1_PASS ""
+#define CFG_WIFI_2_SSID ""
+#define CFG_WIFI_2_PASS ""
+
+// Telemetry endpoint and device token (the token lives only in the
+// gitignored include/config.h).
+#define CFG_SERVER_URL "https://garage.dinkscord.com/api/reading"
+#define CFG_DEVICE_TOKEN ""
+
+// Periodic POST interval. The board also posts once after boot and right
+// away when the median crosses CFG_CAR_THRESHOLD_CM.
+#define CFG_REPORT_INTERVAL_MS 30000

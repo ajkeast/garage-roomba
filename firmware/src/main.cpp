@@ -2,6 +2,11 @@
 
 #include <string.h>
 
+#include <HTTPClient.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <WiFiMulti.h>
+
 #include "project_config.h"
 #include "sensor.h"
 
@@ -13,7 +18,9 @@
 #endif
 
 // Desk check for the AtomS3 Lite and the M5Stack ultrasonic unit.
-// Prints one distance line about every 250 ms. No Wi-Fi.
+// Prints one distance line about every 250 ms.
+// If a Wi-Fi SSID is set in include/config.h, joins home or parents' Wi-Fi
+// with WiFiMulti and POSTs the median distance to CFG_SERVER_URL.
 
 namespace {
 
@@ -165,6 +172,179 @@ void noteButton() {
   gButtonDown = down;
 }
 
+
+#ifndef CFG_WIFI_1_SSID
+#define CFG_WIFI_1_SSID ""
+#endif
+#ifndef CFG_WIFI_1_PASS
+#define CFG_WIFI_1_PASS ""
+#endif
+#ifndef CFG_WIFI_2_SSID
+#define CFG_WIFI_2_SSID ""
+#endif
+#ifndef CFG_WIFI_2_PASS
+#define CFG_WIFI_2_PASS ""
+#endif
+#ifndef CFG_SERVER_URL
+#define CFG_SERVER_URL ""
+#endif
+#ifndef CFG_DEVICE_TOKEN
+#define CFG_DEVICE_TOKEN ""
+#endif
+#ifndef CFG_REPORT_INTERVAL_MS
+#define CFG_REPORT_INTERVAL_MS 30000
+#endif
+
+WiFiMulti gWifi;
+bool gWifiEnabled = false;
+bool gPostedOnce = false;
+bool gHavePostedLevel = false;
+bool gLastNear = false;
+uint32_t gLastPostMs = 0;
+uint32_t gLastWifiLogMs = 0;
+bool gLastWifiUp = false;
+
+bool ssidSet(const char *ssid) { return ssid != nullptr && ssid[0] != '\0'; }
+
+void wifiBegin() {
+  bool one = ssidSet(CFG_WIFI_1_SSID);
+  bool two = ssidSet(CFG_WIFI_2_SSID);
+  if (!one && !two) {
+    Serial.println("Wi-Fi: no SSID set in include/config.h, staying in USB bench mode.");
+    return;
+  }
+  gWifiEnabled = true;
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  if (one) {
+    gWifi.addAP(CFG_WIFI_1_SSID, CFG_WIFI_1_PASS);
+  }
+  if (two) {
+    gWifi.addAP(CFG_WIFI_2_SSID, CFG_WIFI_2_PASS);
+  }
+  Serial.print("Wi-Fi: looking for");
+  if (one) {
+    Serial.print(" home \"");
+    Serial.print(CFG_WIFI_1_SSID);
+    Serial.print("\"");
+  }
+  if (two) {
+    Serial.print(" parents \"");
+    Serial.print(CFG_WIFI_2_SSID);
+    Serial.print("\"");
+  }
+  Serial.println();
+  Serial.print("Wi-Fi: posting to ");
+  Serial.println(CFG_SERVER_URL);
+}
+
+// Non-blocking-ish: WiFiMulti.run() returns quickly once connected and only
+// scans when disconnected, so the ~4 Hz serial log keeps flowing.
+void wifiMaintain() {
+  if (!gWifiEnabled) {
+    return;
+  }
+  bool up = gWifi.run(4000) == WL_CONNECTED;
+  uint32_t now = millis();
+  if (up != gLastWifiUp || (!up && now - gLastWifiLogMs > 15000)) {
+    if (up) {
+      Serial.print("Wi-Fi: connected to \"");
+      Serial.print(WiFi.SSID());
+      Serial.print("\"  ");
+      Serial.print(WiFi.localIP());
+      Serial.print("  rssi ");
+      Serial.println(WiFi.RSSI());
+    } else {
+      Serial.println("Wi-Fi: not connected, will retry.");
+    }
+    gLastWifiUp = up;
+    gLastWifiLogMs = now;
+  }
+}
+
+void postReading(const char *why) {
+  if (!gWifiEnabled || WiFi.status() != WL_CONNECTED || !ssidSet(CFG_SERVER_URL)) {
+    return;
+  }
+  float median = 0;
+  bool have = rollingMedian(&median);
+
+  String body = "{\"distance_cm\":";
+  if (have) {
+    body += String(median, 1);
+  } else {
+    body += "null";
+  }
+  body += ",\"sensor_mode\":\"";
+  body += gSensor.modeName();
+  body += "\",\"rssi\":";
+  body += String(WiFi.RSSI());
+  body += ",\"wifi_ssid\":\"";
+  body += WiFi.SSID();
+  body += "\",\"uptime_s\":";
+  body += String(millis() / 1000);
+  body += "}";
+
+  HTTPClient http;
+  http.setTimeout(5000);
+  bool began;
+  WiFiClientSecure secure;
+  WiFiClient plain;
+  String url = CFG_SERVER_URL;
+  if (url.startsWith("https://")) {
+    secure.setInsecure();
+    began = http.begin(secure, url);
+  } else {
+    began = http.begin(plain, url);
+  }
+  int code = -1;
+  if (began) {
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("Authorization", String("Bearer ") + CFG_DEVICE_TOKEN);
+    code = http.POST(body);
+    http.end();
+  }
+  Serial.print("POST (");
+  Serial.print(why);
+  Serial.print(") ");
+  Serial.print(body);
+  Serial.print("  -> ");
+  if (code > 0) {
+    Serial.println(code);
+  } else {
+    Serial.println(HTTPClient::errorToString(code));
+  }
+  gPostedOnce = true;
+  gLastPostMs = millis();
+}
+
+void maybePost() {
+  if (!gWifiEnabled || WiFi.status() != WL_CONNECTED) {
+    return;
+  }
+  float median = 0;
+  bool have = rollingMedian(&median);
+  bool near = have && median < CFG_CAR_THRESHOLD_CM;
+
+  if (!gPostedOnce) {
+    if (have || millis() > 10000) {
+      postReading("boot");
+      gHavePostedLevel = have;
+      gLastNear = near;
+    }
+    return;
+  }
+  if (have && (!gHavePostedLevel || near != gLastNear)) {
+    gHavePostedLevel = true;
+    gLastNear = near;
+    postReading("threshold");
+    return;
+  }
+  if (millis() - gLastPostMs >= static_cast<uint32_t>(CFG_REPORT_INTERVAL_MS)) {
+    postReading("interval");
+  }
+}
+
 }  // namespace
 
 void setup() {
@@ -187,6 +367,7 @@ void setup() {
   Serial.print(CFG_CAR_THRESHOLD_CM, 0);
   Serial.println(" cm");
   gSensor.begin();
+  wifiBegin();
   if (gSensor.kind() == SensorKind::I2c) {
     Serial.println("I2C scale check: at about 30 cm, raw should be near 300000.");
     Serial.println("If raw is near 300 instead, set CFG_I2C_CM_DIVISOR to 10 in include/config.h.");
@@ -201,6 +382,8 @@ void loop() {
     pushMedian(sample.centimeters);
   }
   printSample(sample);
+  wifiMaintain();
+  maybePost();
 
   uint32_t elapsed = millis() - started;
   if (elapsed < static_cast<uint32_t>(CFG_BENCH_INTERVAL_MS)) {

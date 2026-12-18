@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garage Roomba</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg:#0f172a; --card:#1e293b; --fg:#f8fafc; --muted:#94a3b8; --border:#334155;
+    --green:#22c55e; --green-bg:rgba(34,197,94,.16);
+    --blue:#3b82f6; --blue-bg:rgba(59,130,246,.16);
+    --amber:#f59e0b; --amber-bg:rgba(245,158,11,.16);
+    --red:#ef4444; --red-bg:rgba(239,68,68,.16);
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg:#f1f5f9; --card:#ffffff; --fg:#0f172a; --muted:#64748b; --border:#cbd5e1; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); padding:16px; }
+  .wrap { max-width:680px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+  header { display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:22px; }
+  .logout { background:none; border:1px solid var(--border); color:var(--muted); padding:6px 12px; border-radius:8px; cursor:pointer; font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px; }
+  .status-top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+  .badge { font-size:18px; font-weight:700; padding:8px 14px; border-radius:999px; display:inline-block; }
+  .b-car { background:var(--blue-bg); color:var(--blue); }
+  .b-empty { background:var(--green-bg); color:var(--green); }
+  .b-offline { background:var(--red-bg); color:var(--red); }
+  .b-unknown { background:var(--amber-bg); color:var(--amber); }
+  .dist { font-size:28px; font-weight:800; letter-spacing:-0.5px; }
+  .dist small { font-size:15px; font-weight:500; color:var(--muted); margin-left:6px; }
+  .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:12px; font-size:14px; }
+  .kv { background:var(--bg); border-radius:10px; padding:10px 12px; }
+  .kv .k { color:var(--muted); font-size:12px; margin-bottom:2px; }
+  .kv .v { font-weight:600; word-break:break-word; }
+  .countdown { margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--amber-bg); color:var(--amber); font-weight:600; font-size:14px; display:none; }
+  .controls { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:480px) { .controls { grid-template-columns:1fr; } }
+  .btn-big { border:none; border-radius:14px; padding:18px 16px; font-size:17px; font-weight:800; cursor:pointer; transition:opacity .15s; }
+  .btn-big:disabled { opacity:.5; cursor:wait; }
+  .btn-on { background:var(--green); color:#052e16; }
+  .btn-off { background:var(--red); color:#fff; }
+  .btn-clean { background:var(--blue); color:#fff; }
+  .toast { font-size:13px; color:var(--muted); margin-top:8px; min-height:18px; }
+  h2 { margin:0 0 12px; font-size:16px; }
+  form.settings { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:480px) { form.settings { grid-template-columns:1fr; } }
+  .field { display:flex; flex-direction:column; gap:4px; }
+  .field.full { grid-column:1 / -1; }
+  label { font-size:12px; color:var(--muted); }
+  input[type=number], input[type=time], input[type=url], select {
+    padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--fg); font-size:15px; width:100%;
+  }
+  .check { flex-direction:row; align-items:center; gap:8px; }
+  .check input { width:18px; height:18px; }
+  .btn-save { grid-column:1 / -1; padding:12px; border:none; border-radius:10px; background:var(--fg); color:var(--bg); font-weight:700; font-size:15px; cursor:pointer; }
+  .events { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto; }
+  .events li { background:var(--bg); border-radius:10px; padding:9px 12px; font-size:13px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .events .et { color:var(--muted); font-size:12px; white-space:nowrap; }
+  .ev-trigger { border-left:3px solid var(--green); }
+  .ev-dry_run { border-left:3px solid var(--amber); }
+  .ev-error { border-left:3px solid var(--red); }
+  .ev-state { border-left:3px solid var(--blue); }
+  .ev-config { border-left:3px solid var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Garage Roomba</h1>
+    <form method="POST" action="/logout"><button class="logout" type="submit">Sign Out</button></form>
+  </header>
+
+  <section class="card">
+    <div class="status-top">
+      <span id="bayBadge" class="badge b-unknown">Loading...</span>
+      <div id="distText" class="dist">--</div>
+    </div>
+    <div id="countdown" class="countdown"></div>
+    <div class="grid">
+      <div class="kv"><div class="k">Wi-Fi Network</div><div id="wifi" class="v">--</div></div>
+      <div class="kv"><div class="k">Last Reading (ET)</div><div id="lastReading" class="v">--</div></div>
+      <div class="kv"><div class="k">Last Clean (ET)</div><div id="lastClean" class="v">Never</div></div>
+      <div class="kv"><div class="k">Auto Schedule</div><div id="sched" class="v">--</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="controls">
+      <button id="btnToggle" class="btn-big btn-on" type="button">Auto Clean: ON</button>
+      <button id="btnClean" class="btn-big btn-clean" type="button">Clean Now</button>
+    </div>
+    <div id="toast" class="toast"></div>
+  </section>
+
+  <section class="card">
+    <h2>Settings</h2>
+    <form id="cfgForm" class="settings">
+      <div class="field">
+        <label for="threshold_cm">Car Threshold (cm)</label>
+        <input id="threshold_cm" type="number" min="10" max="600" step="1" required>
+      </div>
+      <div class="field">
+        <label for="hysteresis_minutes">Empty Delay (minutes)</label>
+        <input id="hysteresis_minutes" type="number" min="0" max="180" step="1" required>
+      </div>
+      <div class="field">
+        <label for="window_start">Window Start (ET)</label>
+        <input id="window_start" type="time" required>
+      </div>
+      <div class="field">
+        <label for="window_end">Window End (ET)</label>
+        <input id="window_end" type="time" required>
+      </div>
+      <div class="field full check">
+        <input id="once_per_day" type="checkbox">
+        <label for="once_per_day" style="font-size:14px;color:var(--fg);">At most once per day (automatic)</label>
+      </div>
+      <div class="field full">
+        <label for="alexa_webhook_url">Alexa Webhook URL (blank = dry run)</label>
+        <input id="alexa_webhook_url" type="url" placeholder="https://api-v2.voicemonkey.io/trigger?...">
+      </div>
+      <div class="field">
+        <label for="alexa_webhook_method">Webhook Method</label>
+        <select id="alexa_webhook_method">
+          <option value="GET">GET</option>
+          <option value="POST">POST</option>
+        </select>
+      </div>
+      <button class="btn-save" type="submit">Save Settings</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Recent Events</h2>
+    <ul id="events" class="events"></ul>
+  </section>
+</div>
+
+<script>
+let state = null;
+let formDirty = false;
+
+function cmToFtIn(cm) {
+  const totalIn = cm / 2.54;
+  const ft = Math.floor(totalIn / 12);
+  const inch = Math.round(totalIn % 12);
+  return ft + "' " + inch + '"';
+}
+
+function fmtDur(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return m > 0 ? m + "m " + s + "s" : s + "s";
+}
+
+function showToast(msg) {
+  document.getElementById("toast").textContent = msg;
+}
+
+function render(d) {
+  state = d;
+  const badge = document.getElementById("bayBadge");
+  if (d.sensor_offline) {
+    badge.textContent = "Sensor Offline";
+    badge.className = "badge b-offline";
+  } else if (d.bay_state === "car_present") {
+    badge.textContent = "Car Present";
+    badge.className = "badge b-car";
+  } else if (d.bay_state === "bay_empty") {
+    badge.textContent = "Bay Empty";
+    badge.className = "badge b-empty";
+  } else {
+    badge.textContent = "Waiting for Sensor";
+    badge.className = "badge b-unknown";
+  }
+
+  const distEl = document.getElementById("distText");
+  if (d.last_distance_cm !== null && d.last_distance_cm !== undefined) {
+    distEl.innerHTML = d.last_distance_cm.toFixed(1) + ' cm <small>(' + cmToFtIn(d.last_distance_cm) + ')</small>';
+  } else {
+    distEl.textContent = "--";
+  }
+
+  const cd = document.getElementById("countdown");
+  if (!d.sensor_offline && d.hysteresis_remaining_s > 0) {
+    cd.style.display = "block";
+    cd.textContent = "Car left. Auto-clean ready in " + fmtDur(d.hysteresis_remaining_s) + (d.in_window ? "" : " (waiting for time window)");
+  } else {
+    cd.style.display = "none";
+  }
+
+  document.getElementById("wifi").textContent = d.wifi_ssid ? (d.wifi_ssid + " (" + d.rssi + " dBm)") : "--";
+  document.getElementById("lastReading").textContent = d.last_reading_at_et || "Never";
+  document.getElementById("lastClean").textContent = d.last_clean_at_et || "Never";
+  document.getElementById("sched").textContent = d.config.window_start + " - " + d.config.window_end + " ET" + (d.already_triggered_today ? " (done today)" : "");
+
+  const btnT = document.getElementById("btnToggle");
+  if (d.config.enabled) {
+    btnT.textContent = "Auto Clean: ON";
+    btnT.className = "btn-big btn-on";
+  } else {
+    btnT.textContent = "Auto Clean: OFF";
+    btnT.className = "btn-big btn-off";
+  }
+
+  if (!formDirty) {
+    document.getElementById("threshold_cm").value = d.config.threshold_cm;
+    document.getElementById("hysteresis_minutes").value = d.config.hysteresis_minutes;
+    document.getElementById("window_start").value = d.config.window_start;
+    document.getElementById("window_end").value = d.config.window_end;
+    document.getElementById("once_per_day").checked = d.config.once_per_day;
+    document.getElementById("alexa_webhook_url").value = d.config.alexa_webhook_url || "";
+    document.getElementById("alexa_webhook_method").value = d.config.alexa_webhook_method || "GET";
+  }
+
+  const list = document.getElementById("events");
+  list.innerHTML = "";
+  if (!d.events || d.events.length === 0) {
+    const li = document.createElement("li");
+    li.textContent = "No events yet.";
+    list.appendChild(li);
+  } else {
+    for (const ev of d.events) {
+      const li = document.createElement("li");
+      li.className = "ev-" + ev.kind;
+      const msg = document.createElement("span");
+      msg.textContent = ev.message;
+      const ts = document.createElement("span");
+      ts.className = "et";
+      ts.textContent = ev.time_et;
+      li.appendChild(msg);
+      li.appendChild(ts);
+      list.appendChild(li);
+    }
+  }
+}
+
+async function refresh() {
+  try {
+    const r = await fetch("/api/status");
+    if (r.status === 401) { location.href = "/login"; return; }
+    if (r.ok) render(await r.json());
+  } catch (e) {}
+}
+
+document.getElementById("btnToggle").addEventListener("click", async () => {
+  if (!state) return;
+  const next = !state.config.enabled;
+  const r = await fetch("/api/toggle", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: next })
+  });
+  if (r.ok) {
+    render(await r.json());
+    showToast("Master switch turned " + (next ? "ON" : "OFF") + ".");
+  }
+});
+
+document.getElementById("btnClean").addEventListener("click", async () => {
+  const btn = document.getElementById("btnClean");
+  btn.disabled = true;
+  showToast("Sending clean trigger...");
+  try {
+    const r = await fetch("/api/clean-now", { method: "POST" });
+    const data = await r.json();
+    if (data.snapshot) render(data.snapshot);
+    if (data.ok) {
+      showToast(data.dry_run ? "Dry run logged (no Alexa webhook URL set)." : "Roomba clean triggered!");
+    } else {
+      showToast("Trigger failed: " + (data.error || "unknown error"));
+    }
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+const cfgForm = document.getElementById("cfgForm");
+cfgForm.addEventListener("input", () => { formDirty = true; });
+cfgForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = {
+    threshold_cm: parseFloat(document.getElementById("threshold_cm").value),
+    hysteresis_minutes: parseInt(document.getElementById("hysteresis_minutes").value, 10),
+    window_start: document.getElementById("window_start").value,
+    window_end: document.getElementById("window_end").value,
+    once_per_day: document.getElementById("once_per_day").checked,
+    alexa_webhook_url: document.getElementById("alexa_webhook_url").value.trim(),
+    alexa_webhook_method: document.getElementById("alexa_webhook_method").value
+  };
+  const r = await fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const data = await r.json();
+  if (r.ok) {
+    formDirty = false;
+    render(data);
+    showToast("Settings saved.");
+  } else {
+    showToast("Error: " + (data.error || "failed to save"));
+  }
+});
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
