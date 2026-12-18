@@ -34,36 +34,57 @@ jobs:
     name: Deploy to VPS
     needs: test
     runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up SSH
         env:
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_HOST: ${{ secrets.VPS_HOST }}
         run: |
+          set -euo pipefail
+          VPS_HOST="$(printf '%s' "$VPS_HOST" | tr -d '[:space:]' | tr -d '"'"'")"
+          VPS_USER="$(printf '%s' "$VPS_USER" | tr -d '[:space:]')"
+          if [ -z "$VPS_HOST" ]; then echo "::error::VPS_HOST secret is empty"; exit 1; fi
+          if [ -z "$VPS_USER" ]; then echo "::error::VPS_USER secret is empty"; exit 1; fi
+          if [ -z "$VPS_SSH_KEY" ]; then echo "::error::VPS_SSH_KEY secret is empty"; exit 1; fi
+          echo "VPS_HOST=$VPS_HOST" >> "$GITHUB_ENV"
+          echo "VPS_USER=$VPS_USER" >> "$GITHUB_ENV"
+
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          if ! ssh-keygen -y -P "" -f ~/.ssh/deploy_key > /dev/null 2>/tmp/keycheck.err; then
+            echo "::error::VPS_SSH_KEY is not a readable private key (paste the full key including BEGIN/END lines)"
+            sed 's/^/  /' /tmp/keycheck.err
+            exit 1
+          fi
+
+          touch ~/.ssh/known_hosts
+          for i in 1 2 3; do
+            ssh-keyscan -T 10 -t ed25519 -H "$VPS_HOST" >> ~/.ssh/known_hosts && break
+            echo "ssh-keyscan attempt $i failed, retrying"
+            sleep 3
+          done
+          if ! test -s ~/.ssh/known_hosts; then
+            echo "::warning::ssh-keyscan returned no host key; SSH will accept the host key on first connect"
+          fi
 
       - name: Sync server files (keeps .env on the VPS)
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
         run: |
+          set -euo pipefail
           rsync -az --delete \
             --exclude '.env' \
             --exclude 'data/' \
-            -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes" \
+            -e "ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
             server/ "$VPS_USER@$VPS_HOST:/opt/apps/garage-roomba/"
 
       - name: Rebuild and restart
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" \
+          set -euo pipefail
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new "$VPS_USER@$VPS_HOST" \
             'cd /opt/apps/garage-roomba && docker compose up -d --build'
 
       - name: Verify health
